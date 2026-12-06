@@ -42,13 +42,15 @@ pip install -r requirements.txt   # takes a few minutes (dbt)
 ```powershell
 python run_pipeline.py          # first run: builds data/store/olist.db, extracts everything, tests, dbt, load checks (about 40 s)
 python dashboard/app.py         # then open http://127.0.0.1:8050
-python -m pytest -q             # about 90 s, uses an invented fixture, no real data or internet needed
+python -m pytest -q             # 90 tests, about 2 minutes; uses an invented fixture, no real data or internet needed
 ```
 
 Options: `python run_pipeline.py --full` (ignore the watermark; also enables the 90,000-row test), `--as-of 2017-06-30` (only orders up to that date, to demo two incremental runs).
-A second run changes nothing (see `docs/idempotency_proof.txt`). Every run writes `logs/pipeline_<timestamp>.log` and a row in the `run_log` table.
 
-Optional extras: `python -m src.report_numbers` (rewrites `docs/report_numbers.json`) and `python -m src.load.idempotency_proof` (runs the pipeline twice and compares checksums).
+Every run writes `logs/pipeline_<timestamp>.log` and a row in the `run_log` table, and ends with an exit code: **0** success, **1** failure (extraction, dbt or a load check), **2** a stop-level data test failed.
+A second run on the same input changes nothing: `python -m src.load.idempotency_proof` runs the pipeline twice and compares row counts and checksums of all 19 tables.
+
+Optional: `python -m src.report_numbers` collects the numbers used in the report into `docs/report_numbers.json`.
 
 ### dbt
 
@@ -76,15 +78,26 @@ src/extract/           olist.py nager.py frankfurter.py seed_store.py manifest.p
 src/transform/         staging.py geo.py rules.py        (pandas: cleaning, haversine, business rules)
 src/quality/           tests.py quarantine.py            (15 data tests, quarantine tables)
 src/load/              load_warehouse.py run_log.py checksums.py idempotency_proof.py
-src/report_numbers.py  writes docs/report_numbers.json
-dbt_project/           models (marts, views), schema.yml tests, sources.yml
+src/profile.py         profiles the raw data (python -m src.profile)
+src/report_numbers.py  collects the numbers used in the report
+dbt_project/           models (marts, views), schema.yml tests, sources.yml, 6 SQL tests
 dashboard/app.py       Dash dashboard (reads the vw_ views only)
 tests/                 pytest, with an invented fixture in tests/fixtures/
-docs/                  architecture, schema, business_rules, profiling, code_walkthrough, report_numbers.json
+docs/screenshots/      dashboard screenshots (default view, and SP in 2017)
 .github/workflows/     ci.yml schedule.yml
 data/                  seed/ store/ raw/ warehouse/   (git-ignored, never committed)
 ```
 
-## Documentation
+## How it works
 
-`docs/architecture.md` (layers and who does what), `docs/schema.md` (star schema), `docs/business_rules.md` (BR1-BR4 with examples), `docs/profiling.md` (real data quirks), `docs/code_walkthrough.md`.
+Layers: **raw** (every extract kept untouched in `data/raw/` with a manifest, and loaded as `raw_*` tables), **staging** (Python cleans, runs the 15 data tests and moves failing rows to `quarantine_*` tables with a reason; result `stg_*`), **marts** (dbt builds a star schema: `fact_order_item` at the grain of one order item, plus `dim_date`, `dim_product`, `dim_seller`, `dim_customer`, and the `vw_*` views; 33 dbt tests). The dashboard reads only the views.
+
+Incremental extraction: orders are read by purchase date from a saved watermark minus a 60-day overlap, replaced by key, with the watermark committed in the same transaction as the data. Known limit: a change older than 60 days or a hard delete is not seen until `--full`.
+
+Business rules (in `src/transform/rules.py`, unit tested):
+- **BR1 Late:** delivered date is after the estimated date, comparing dates only; delivered orders only.
+- **BR2 Holiday window:** a national holiday between purchase date and estimated date, both included; Carnival has its own flag.
+- **BR3 Delay cause:** seller if the handoff was after the shipping limit date, otherwise carrier; unknown if no handoff date.
+- **BR4 Distance and freight:** haversine km between zip-prefix centres; freight share = freight / price; USD with the ECB rate of the purchase date.
+
+Every rate counts distinct orders (an order can have several items), and rows that fail a quarantine test are kept with their reason: extracted = staged + quarantined for every source.
