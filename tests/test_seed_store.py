@@ -97,3 +97,25 @@ def test_csv_with_bom_is_accepted(tmp_path):
     path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
     counts = seed_store.build_database(tmp_path, tmp_path / "olist.db")
     assert counts["product_category_name_translation"] == 1
+
+
+def test_prepare_seed_downloads_only_when_files_are_missing(tmp_path, monkeypatch):
+    calls = []
+
+    def fake_download(seed_dir):
+        calls.append(seed_dir)
+        write_seed(seed_dir)  # pretend Kaggle delivered the nine CSVs
+        return True
+
+    monkeypatch.setattr(seed_store, "download_from_kaggle", fake_download)
+    empty = tmp_path / "seed"  # does not exist yet, like on a fresh CI runner
+    assert seed_store.prepare_seed(empty) == []
+    assert len(calls) == 1
+    seed_store.prepare_seed(empty)  # files are there now: no second download
+    assert len(calls) == 1
+
+
+def test_prepare_seed_reports_what_is_missing_when_download_fails(tmp_path, monkeypatch):
+    monkeypatch.setattr(seed_store, "download_from_kaggle", lambda seed_dir: False)
+    missing = seed_store.prepare_seed(tmp_path / "seed")
+    assert len(missing) == len(seed_store.TABLES)

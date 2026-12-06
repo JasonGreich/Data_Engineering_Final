@@ -73,6 +73,12 @@ def ensure_store(paths):
         print(f"Store database found: {paths['store']}")
         return
     print("Store database missing: building it from the seed files (or Kaggle).")
+    # Fills data/seed/ first: uses the files if they are there, otherwise downloads them.
+    missing = seed_store.prepare_seed(paths["seed"])
+    if missing:
+        raise RuntimeError(
+            f"Olist CSVs not found in {paths['seed']} and the Kaggle download did not provide them "
+            f"(missing: {', '.join(missing)}). Put the Kaggle zip in that folder, or set KAGGLE_API_TOKEN.")
     seed_store.build_database(paths["seed"], paths["store"])
 
 

@@ -106,3 +106,22 @@ def test_a_stop_test_exits_2_and_still_writes_run_log(data_dir):
     log = run_log.read_run_log(wh_path(data_dir))
     assert log[-1]["status"] == "failed" and "stop test" in log[-1]["error"]
     assert log[-1]["tests_failed"] >= 1
+
+
+def test_ensure_store_downloads_the_seed_when_the_store_is_missing(tmp_path, monkeypatch):
+    from tests.test_seed_store import write_seed
+
+    def fake_download(seed_dir):
+        write_seed(seed_dir)
+        return True
+
+    monkeypatch.setattr(run_pipeline.seed_store, "download_from_kaggle", fake_download)
+    paths = run_pipeline.data_paths(tmp_path)  # empty folder: no seed, no store
+    run_pipeline.ensure_store(paths)
+    assert paths["store"].exists()
+
+
+def test_ensure_store_fails_clearly_when_no_seed_can_be_found(tmp_path, monkeypatch):
+    monkeypatch.setattr(run_pipeline.seed_store, "download_from_kaggle", lambda seed_dir: False)
+    with pytest.raises(RuntimeError, match="Olist CSVs not found"):
+        run_pipeline.ensure_store(run_pipeline.data_paths(tmp_path))

@@ -148,6 +148,22 @@ def download_from_kaggle(seed_dir):
         return False
 
 
+def prepare_seed(seed_dir, force_download=False):
+    """Make sure the nine CSVs are in seed_dir. Returns the names that are still missing.
+
+    Order: unpack any zip, download from Kaggle only if something is missing
+    (or force_download is set), unpack again. Used by this module's main() and by
+    run_pipeline.py, so a fresh machine (like the GitHub Actions runner) can start empty.
+    """
+    seed_dir = Path(seed_dir)
+    seed_dir.mkdir(parents=True, exist_ok=True)
+    unpack_zips(seed_dir)
+    if force_download or missing_csvs(seed_dir):
+        download_from_kaggle(seed_dir)
+        unpack_zips(seed_dir)
+    return missing_csvs(seed_dir)
+
+
 def read_csv_rows(csv_path, expected_columns):
     """Yield rows as tuples; empty fields become None. Checks the header first."""
     with open(csv_path, newline="", encoding="utf-8-sig") as handle:  # utf-8-sig drops a BOM if present
@@ -189,11 +205,7 @@ def main():
                         help="download from Kaggle even if data/seed/ is complete")
     args = parser.parse_args()
 
-    unpack_zips(SEED_DIR)
-    if args.download or missing_csvs(SEED_DIR):
-        download_from_kaggle(SEED_DIR)
-        unpack_zips(SEED_DIR)
-    missing = missing_csvs(SEED_DIR)
+    missing = prepare_seed(SEED_DIR, force_download=args.download)
     if missing:
         print("\nCould not find all nine Olist CSVs.")
         print(f"Missing: {', '.join(missing)}")
