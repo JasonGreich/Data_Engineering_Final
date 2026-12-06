@@ -37,7 +37,7 @@ pip install -r requirements.txt   # takes a few minutes (dbt)
 
 **Get the Olist data** (pick one):
 1. Download `brazilian-ecommerce.zip` from Kaggle and put the zip (or the 9 CSV files) in `data/seed/`. No account settings needed beyond the download.
-2. Or copy `.env.example` to `.env`, fill in `KAGGLE_USERNAME` and `KAGGLE_KEY` (Kaggle > Settings > API), and the pipeline downloads it for you.
+2. Or copy `.env.example` to `.env`, fill in `KAGGLE_API_TOKEN` (Kaggle > Settings > API > Create New Token), and the pipeline downloads it for you.
 
 ```powershell
 python run_pipeline.py          # first run: builds data/store/olist.db, extracts everything, tests, dbt, load checks (about 40 s)
@@ -66,7 +66,7 @@ dbt uses the community `dbt-sqlite` adapter on SQLite. No `dbt deps` is needed: 
 ### GitHub Actions
 
 - `ci.yml`: on every push, installs the requirements and runs pytest (including a small end-to-end pipeline run on the fixture).
-- `schedule.yml`: daily at 05:00 UTC and on manual dispatch. It needs two repository secrets: in GitHub open **Settings > Secrets and variables > Actions > New repository secret** and add `KAGGLE_USERNAME` and `KAGGLE_KEY`. The run uploads the warehouse and logs as an artifact. The Olist data is static, so a scheduled run is an idempotent re-run that still writes a `run_log` row.
+- `schedule.yml`: daily at 05:00 UTC and on manual dispatch. It needs one repository secret: in GitHub open **Settings > Secrets and variables > Actions > New repository secret** and add `KAGGLE_API_TOKEN`. The run uploads the warehouse and logs as an artifact. The Olist data is static, so a scheduled run is an idempotent re-run that still writes a `run_log` row.
 
 ## Repository layout
 

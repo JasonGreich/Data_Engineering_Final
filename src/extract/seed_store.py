@@ -7,7 +7,7 @@ SQLite numeric type affinity.
 
 Where the CSVs come from, in order:
   1. data/seed/ already has all nine CSVs (or a zip with them) -> use them.
-  2. Otherwise download from Kaggle using KAGGLE_USERNAME / KAGGLE_KEY from .env.
+  2. Otherwise download from Kaggle using KAGGLE_API_TOKEN from .env.
   3. If that fails, print a clear message and stop.
 Use --download to force step 2 even when data/seed/ is complete.
 
@@ -133,7 +133,7 @@ def missing_csvs(seed_dir):
 def download_from_kaggle(seed_dir):
     """Download and unzip the dataset into seed_dir. Returns True on success."""
     from dotenv import load_dotenv
-    load_dotenv(ROOT / ".env")  # puts KAGGLE_USERNAME / KAGGLE_KEY in the environment
+    load_dotenv(ROOT / ".env")  # puts KAGGLE_API_TOKEN in the environment (the kaggle package reads it itself)
     try:
         # Imported here because the kaggle package tries to authenticate on import.
         from kaggle.api.kaggle_api_extended import KaggleApi
